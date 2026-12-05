@@ -1,0 +1,77 @@
+{
+  "vehicles": [
+    { "id": "kite", "name": "灰鳶", "description": "輕型偵察車，適合拉開距離。", "color": "#69d7ba", "armor": 92, "speed": 245, "radius": 19 },
+    { "id": "ram", "name": "鑄角", "description": "攻守均衡的競技底盤。", "color": "#f2b455", "armor": 118, "speed": 211, "radius": 22 },
+    { "id": "anvil", "name": "黑礪", "description": "重裝車，能吃下更多火力。", "color": "#c3a1e3", "armor": 152, "speed": 174, "radius": 24 }
+  ],
+  "weapons": [
+    { "id": "pulse", "name": "脈衝砲", "description": "準確、穩定的單發能量彈。", "damage": 24, "interval": 0.31, "speed": 740, "spread": 0, "pellets": 1, "color": "#f8d187" },
+    { "id": "scatter", "name": "裂光散射器", "description": "近距離一次射出五枚彈體。", "damage": 9, "interval": 0.57, "speed": 630, "spread": 0.42, "pellets": 5, "life": 0.48, "color": "#ade8d1" },
+    { "id": "dart", "name": "弧針連發器", "description": "傷害較低，高射速適合追擊。", "damage": 11, "interval": 0.135, "speed": 840, "spread": 0.045, "pellets": 1, "color": "#d8aaee" }
+  ],
+  "items": [
+    { "id": "patch", "name": "裝甲補片", "symbol": "+", "effect": "repair", "amount": 32, "weight": 5, "color": "#74d6a7" },
+    { "id": "drive", "name": "過載電池", "symbol": "»", "effect": "speed", "amount": 1.36, "duration": 6, "weight": 3, "color": "#f6bd59" },
+    { "id": "flux", "name": "增幅線圈", "symbol": "◆", "effect": "damage", "amount": 1.4, "duration": 7, "weight": 2, "color": "#c4a1ed" }
+  ],
+  "upgrades": [
+    { "id": "shell", "name": "複合裝甲", "description": "車輛耐久上限增加 24，立即修復 40。", "effect": "armor", "amount": 24, "heal": 40 },
+    { "id": "pulse", "name": "高壓電容", "description": "武器傷害增加 18%。", "effect": "damage", "amount": 0.18 },
+    { "id": "gears", "name": "短比齒輪", "description": "移動速度增加 10%。", "effect": "speed", "amount": 0.1 },
+    { "id": "feed", "name": "雙路供能", "description": "射擊間隔縮短 13%。", "effect": "fireRate", "amount": 0.13 },
+    { "id": "med", "name": "安全座艙", "description": "人物生命上限增加 15，立即恢復 30。", "effect": "pilot", "amount": 15, "heal": 30 },
+    { "id": "kit", "name": "快速維修臂", "description": "修理速度提高 30%。", "effect": "repair", "amount": 0.3 }
+  ],
+  "rules": {
+    "versus": { "map": "foundry", "seconds": 120, "killScore": 1, "respawnSeconds": 2.5, "respawnGuard": 1.35, "pickupSeconds": 7.5, "maxPickups": 4 },
+    "tower": { "pickupSeconds": 8, "maxPickups": 3, "pilotSpeed": 170, "pilotHealth": 75, "repairRange": 64, "repairPerSecond": 31, "rescueRange": 58, "rescueSeconds": 3, "revivedHealth": 0.45, "upgradeOptions": 3, "coopEnemies": 1 }
+  },
+  "maps": [
+    {
+      "id": "foundry", "name": "鑄造場", "width": 1200, "height": 720, "theme": "steel",
+      "spawns": [[140,150],[1060,570],[140,570],[1060,150]],
+      "pickups": [[600,360],[600,130],[600,590],[265,360],[935,360],[440,580],[760,140]],
+      "enemySpawns": [[985,330],[985,120],[1045,580],[725,128],[720,595],[600,360],[911,215],[914,500]],
+      "obstacles": [[300,155,155,48],[745,517,155,48],[745,155,155,48],[300,517,155,48],[485,272,53,176],[662,272,53,176],[115,319,55,82],[1030,319,55,82]]
+    },
+    {
+      "id": "conduit", "name": "冷卻廊道", "width": 1200, "height": 720, "theme": "moss",
+      "spawns": [[135,360],[135,260],[130,465],[210,360]],
+      "pickups": [[570,350],[320,225],[920,540],[670,540],[810,175]],
+      "enemySpawns": [[990,200],[1030,505],[850,475],[748,222],[972,354],[585,486],[600,190]],
+      "obstacles": [[340,120,74,140],[340,460,74,140],[615,258,74,208],[845,102,150,55],[845,567,150,55]]
+    },
+    {
+      "id": "relay", "name": "轉運站", "width": 1200, "height": 720, "theme": "rust",
+      "spawns": [[145,365],[145,260],[145,480],[210,365]],
+      "pickups": [[510,120],[510,590],[812,356],[345,360],[1000,350]],
+      "enemySpawns": [[950,135],[1030,265],[970,455],[950,585],[645,146],[657,575],[850,360]],
+      "obstacles": [[325,160,205,78],[325,484,205,78],[620,284,110,152],[874,185,51,105],[874,432,51,105]]
+    },
+    {
+      "id": "kiln", "name": "熔核中庭", "width": 1200, "height": 720, "theme": "ember",
+      "spawns": [[130,360],[130,255],[130,465],[220,360]],
+      "pickups": [[460,128],[460,590],[610,360],[910,360]],
+      "enemySpawns": [[900,360],[841,170],[841,560],[1025,160],[1025,560],[710,360]],
+      "obstacles": [[335,205,100,65],[335,450,100,65],[650,174,72,96],[650,450,72,96],[1035,315,65,95]]
+    }
+  ],
+  "enemies": [
+    { "id": "sentry", "name": "巡弋機", "health": 46, "speed": 96, "radius": 19, "damage": 10, "interval": 1.26, "range": 340, "pellets": 1, "spread": 0, "color": "#e67962" },
+    { "id": "pursuer", "name": "游擊機", "health": 34, "speed": 140, "radius": 17, "damage": 8, "interval": 0.94, "range": 275, "pellets": 1, "spread": 0, "color": "#eb9970" },
+    { "id": "warden", "name": "鑄爐守衛", "health": 205, "speed": 86, "radius": 37, "damage": 12, "interval": 1.02, "range": 400, "pellets": 3, "spread": 0.31, "color": "#e87968" },
+    { "id": "furnace", "name": "赤潮核心", "health": 295, "speed": 98, "radius": 42, "damage": 15, "interval": 0.81, "range": 410, "pellets": 5, "spread": 0.51, "color": "#ff805e" }
+  ],
+  "encounters": [
+    { "id": "sweep", "name": "巡弋區", "description": "清除封鎖通道的巡弋機。", "map": "conduit", "enemies": ["sentry", "sentry"] },
+    { "id": "raid", "name": "追擊線", "description": "避開高速游擊機的交叉火力。", "map": "relay", "enemies": ["pursuer", "pursuer", "sentry"] },
+    { "id": "cache", "name": "補給庫", "description": "守備較少，開場可取得額外補片。", "map": "relay", "enemies": ["sentry", "pursuer"], "bonusItem": "patch" },
+    { "id": "warden", "name": "首領 · 鑄爐守衛", "description": "守衛會發射扇形彈幕。", "map": "kiln", "enemies": ["warden", "sentry"], "boss": true },
+    { "id": "furnace", "name": "首領 · 赤潮核心", "description": "突破熔核中庭的最後防線。", "map": "kiln", "enemies": ["furnace", "pursuer", "sentry"], "boss": true }
+  ],
+  "acts": [
+    { "name": "外環工區", "intro": "工區的巡弋機堵住了入口。從冷卻廊道或轉運站切入。", "enemyScale": 1, "stages": [["sweep","cache"],["sweep","raid"],["raid","cache"],["sweep","raid"],["warden"]] },
+    { "name": "輸能中樞", "intro": "中樞供電仍在運作，守衛的火力正在增強。", "enemyScale": 1.12, "stages": [["cache","raid"],["sweep","raid"],["raid","cache"],["raid","sweep"],["warden"]] },
+    { "name": "熔核深處", "intro": "赤潮核心就在深處。決定最後一段進路。", "enemyScale": 1.27, "stages": [["raid","sweep"],["cache","raid"],["raid","sweep"],["sweep","raid"],["furnace"]] }
+  ]
+}

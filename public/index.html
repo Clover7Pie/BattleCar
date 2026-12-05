@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111412">
+  <title>鐵律競場｜IRON CIRCUIT</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/" aria-label="鐵律競場首頁">
+        <span class="emblem" aria-hidden="true"></span>
+        <span>鐵律競場 <small>IRON CIRCUIT</small></span>
+      </a>
+      <div class="topbar-right">
+        <span id="connection" class="connection"><i></i> 桌機版</span>
+        <button id="sound-toggle" class="button ghost compact" type="button" aria-pressed="false">音效關閉</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell" id="main">
+    <section id="home" aria-labelledby="game-title">
+      <div class="hero">
+        <div class="hero-art" aria-hidden="true"><canvas id="hero-canvas" width="900" height="550"></canvas></div>
+        <div class="hero-copy">
+          <span class="hero-kicker" lang="en">IRON CIRCUIT</span>
+          <h1 id="game-title">鐵律競場<span>。</span></h1>
+          <p>駕駛改裝戰車進入封鎖區，與好友交戰，或沿著分岔路線挑戰三大關。</p>
+          <div class="hero-actions">
+            <button class="button primary" id="hero-versus" type="button">建立對戰房 <span aria-hidden="true">↗</span></button>
+            <button class="button secondary" id="hero-solo" type="button">單人爬塔 <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+        <div class="hero-label" aria-hidden="true"><span></span> <b id="hero-map-name">鑄造場</b></div>
+      </div>
+
+      <div class="section-heading" id="modes"><h2>選擇模式</h2><span>鍵盤與滑鼠</span></div>
+      <div class="mode-grid">
+        <article class="mode-card versus">
+          <div class="mode-card-top"><span class="mode-symbol crosshair" aria-hidden="true"></span><span class="mode-meta">2–4 人</span></div>
+          <h3>好友對戰</h3><p>分享房間連結，爭奪限時對戰的最高分。</p>
+          <button class="mode-link" type="button" data-mode="versus">建立對戰房 <span aria-hidden="true">↗</span></button>
+        </article>
+        <article class="mode-card solo">
+          <div class="mode-card-top"><span class="mode-symbol tower" aria-hidden="true"></span><span class="mode-meta">1 人</span></div>
+          <h3>單人爬塔</h3><p>選擇路線，在關卡之間升級車輛與武器。</p>
+          <button class="mode-link" type="button" data-mode="solo">開始挑戰 <span aria-hidden="true">→</span></button>
+        </article>
+        <article class="mode-card coop">
+          <div class="mode-card-top"><span class="mode-symbol link" aria-hidden="true"></span><span class="mode-meta">2–4 人</span></div>
+          <h3>合作爬塔</h3><p>與隊友闖關。下車搶修，或救援倒地的隊友。</p>
+          <button class="mode-link" type="button" data-mode="coop">建立合作房 <span aria-hidden="true">↗</span></button>
+        </article>
+      </div>
+    </section>
+
+    <section id="lobby" class="session" hidden aria-labelledby="lobby-title">
+      <button class="text-button" id="lobby-back" type="button">← 返回首頁</button>
+      <div class="session-heading">
+        <div><p class="eyebrow" id="room-label"></p><h1 id="lobby-title"></h1></div>
+        <button class="button primary" id="start-room" type="button">開始遊戲 <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="lobby-grid">
+        <section class="panel">
+          <div class="panel-heading"><h2>房間成員</h2><span class="key-label" id="room-count"></span></div>
+          <ul id="member-list" class="member-list"></ul>
+          <div id="invite" class="invite">
+            <label for="invite-url">邀請連結</label>
+            <div class="invite-row"><input id="invite-url" readonly><button class="button secondary" type="button" id="copy-invite">複製連結</button></div>
+          </div>
+          <p class="small-text" id="lobby-status" role="status"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><h2>車庫</h2></div>
+          <label class="field">玩家名稱<input id="player-name" maxlength="16" autocomplete="off" placeholder="輸入玩家名稱"></label>
+          <label class="field">車輛<select id="vehicle-select"></select></label>
+          <p id="vehicle-stats" class="loadout-stats"></p>
+          <label class="field">武器<select id="weapon-select"></select></label>
+          <p id="weapon-stats" class="loadout-stats"></p>
+        </section>
+      </div>
+    </section>
+
+    <section id="play" class="session" hidden aria-labelledby="play-title">
+      <div class="play-heading">
+        <div><button class="text-button" id="play-back" type="button">← 離開遊戲</button><h1 id="play-title"></h1></div>
+        <div class="match-metric"><small id="metric-label"></small><strong id="metric-value"></strong></div>
+      </div>
+      <div class="play-grid">
+        <div class="battlefield" id="battlefield">
+          <canvas id="game-canvas" width="1200" height="720" tabindex="0" aria-label="車輛競技場"></canvas>
+          <div class="game-overlay" id="stage-overlay" hidden>
+            <div class="stage-card">
+              <p class="eyebrow" id="stage-caption"></p><h2 id="stage-title"></h2><p id="stage-detail"></p>
+              <div id="stage-route"></div><div id="stage-options"></div>
+              <button class="button secondary" id="return-lobby" type="button" hidden>返回車庫</button>
+            </div>
+          </div>
+        </div>
+        <aside class="match-aside">
+          <section class="panel match-panel">
+            <div class="panel-heading"><h2 id="roster-title">玩家</h2></div>
+            <div id="scoreboard"></div>
+          </section>
+          <section class="panel match-panel">
+            <div class="panel-heading"><h2>車輛狀態</h2></div>
+            <div class="stat-line"><span>車輛耐久</span><strong id="vehicle-health">—</strong></div>
+            <progress id="vehicle-bar" value="0" max="100" aria-label="車輛耐久"></progress>
+            <div class="stat-line" id="pilot-stat"><span>人物生命</span><strong id="pilot-health">—</strong></div>
+            <progress id="pilot-bar" value="0" max="100" aria-label="人物生命"></progress>
+            <p class="status-line" id="status-line" role="status"></p>
+            <div id="rescue-hud" hidden><span>救援進度</span><progress id="rescue-bar" value="0" max="100" aria-label="救援進度"></progress></div>
+          </section>
+          <section class="panel match-panel controls">
+            <h2>操作</h2><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移動</span></div>
+            <div><kbd>滑鼠</kbd><span>瞄準／左鍵射擊</span></div>
+            <div class="tower-control"><kbd>E</kbd><span>上下車</span></div>
+            <div class="tower-control"><kbd>R</kbd><span>按住修理</span></div>
+            <div class="tower-control"><kbd>F</kbd><span>按住救援</span></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+    <p id="notice" class="notice" role="status" hidden></p>
+  </main>
+  <footer class="shell footer"><span>鐵律競場</span><span>繁體中文 · 桌機瀏覽器</span></footer>
+</body>
+</html>
