@@ -150,17 +150,14 @@ export function createNetwork({
     if (record.playerId !== state.you.id) return;
     record.latestState = state;
     const sequence = ++record.stateSequence;
-    const snapshot = { type: 'snapshot', sequence, state };
-    if (record.fast?.open) {
-      record.fastSequence++;
-      snapshot.fastSequence = record.fastSequence;
-      send(record.fast, snapshot);
-    }
+    const fastSequence = record.fastSequence + 1;
+    const sentFast = send(record.fast, { type: 'snapshot', sequence, fastSequence, state });
+    if (sentFast) record.fastSequence = fastSequence;
     const signature = isCritical(state);
     const criticalEvent = state.events.some(event =>
       event.id > record.lastEventId && ['wreck', 'pickup', 'revive', 'down'].includes(event.kind));
     const latestEventId = state.events.at(-1)?.id ?? record.lastEventId;
-    if (signature !== record.lastCritical || criticalEvent || !record.welcomed) {
+    if (!sentFast || signature !== record.lastCritical || criticalEvent || !record.welcomed) {
       send(record.control, { type: 'state', sequence, state });
       record.lastCritical = signature;
       record.welcomed = true;
@@ -205,14 +202,18 @@ export function createNetwork({
     connection.on('data', message => {
       bytesReceived += bytesOf(message);
       if (!message || typeof message !== 'object') return;
-      if (kind === 'control') handleHostControl(record, message);
-      else if (record.ready && message.type === 'input') rooms.input(record.token, message.input);
+      if (message.type === 'input') {
+        if (record.ready) rooms.input(record.token, message.input);
+      } else if (kind === 'control') handleHostControl(record, message);
     });
     connection.on('close', () => {
       if (kind === 'control' && record.control === connection) closeHostClient(record);
       else if (kind === 'fast' && record.fast === connection) record.fast = null;
     });
-    connection.on('error', error => console.warn('DataChannel 連線錯誤', error));
+    connection.on('error', error => {
+      console.warn('DataChannel 連線錯誤', error);
+      if (kind === 'fast') connection.close();
+    });
   }
 
   function handleHostControl(record, message) {
@@ -291,13 +292,12 @@ export function createNetwork({
         scheduleReconnect();
       }
     });
-    fast.on('data', message => handleGuestMessage(message));
-    fast.on('close', () => {
-      if (guestFast === fast && !closed) scheduleReconnect();
+    fast.on('data', message => {
+      if (guestFast === fast) handleGuestMessage(message);
     });
     fast.on('error', error => {
       console.warn('不可靠 DataChannel 發生錯誤', error);
-      if (!closed) scheduleReconnect();
+      fast.close();
     });
   }
 
@@ -561,7 +561,8 @@ export function createNetwork({
     pendingInputs.push({ ...message, dt, toggle: togglePressed });
     if (pendingInputs.length > 120) pendingInputs.splice(0, pendingInputs.length - 120);
     reconcilePrediction();
-    if (!send(guestFast, { type: 'input', input: message })) {
+    const packet = { type: 'input', input: message };
+    if (!send(guestFast, packet) && !send(guestControl, packet)) {
       status('移動同步中斷', false);
     }
   }
@@ -584,6 +585,7 @@ export function createNetwork({
     clearInterval(statsTimer);
     clearTimeout(reconnectTimer);
     clearTimeout(welcomeTimer);
+    statsTimer = reconnectTimer = null;
     hostUnsubscribe?.();
     hostUnsubscribe = null;
     for (const record of hostClients.values()) closeHostClient(record);

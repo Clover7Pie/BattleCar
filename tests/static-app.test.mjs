@@ -52,11 +52,16 @@ test('GitHub Pages 子路徑上的純靜態頁面可載入並執行爬塔', asyn
   t.after(page.close);
   assert.equal(await page.evaluate('document.documentElement.lang'), 'zh-Hant');
   await until(() => page.evaluate('!document.querySelector("#hero-solo").disabled'), '靜態遊戲資料未載入');
-  await page.click('#hero-solo');
-  await page.wait('#start-room');
-  await page.click('#start-room');
-  await page.wait('[data-choice-type="route"]');
-  await page.click('[data-choice-type="route"]');
-  await until(() => page.evaluate('document.querySelector("#stage-overlay").hidden'), '本機戰鬥未開始');
+  for (let round = 0; round < 2; round++) {
+    await page.click('#hero-solo');
+    await page.click('#start-room');
+    await page.click('[data-choice-type="route"]');
+    await until(() => page.evaluate('document.querySelector("#stage-overlay").hidden'), '本機戰鬥未開始');
+    await page.call('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyE', key: 'e' });
+    await page.call('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyE', key: 'e' });
+    await until(() => page.evaluate('document.querySelector("#status-line").textContent.includes("已下車")'),
+      `第 ${round + 1} 次進房後未收到下車按鍵`);
+    await page.click('#play-back');
+  }
   assert.match(await page.evaluate('document.querySelector("#diag-fps").textContent'), /FPS/);
 });

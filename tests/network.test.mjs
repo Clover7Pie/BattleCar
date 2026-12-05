@@ -166,6 +166,14 @@ test('兩名玩家透過可靠控制與不可靠快照通道加入、遊玩並�
   await until(() => hostStates.at(-1).players.find(player => player.id === guestSession.playerId)?.inputAck > 0);
   await until(() => hostStates.at(-1).players.find(player => player.id === guestSession.playerId).car.x > startX);
 
+  const fast = FakeConnection.all.find(connection =>
+    connection.metadata.channel === 'fast' && connection.peer.id !== hostSession.code.toLowerCase());
+  fast.close();
+  const lastAck = hostStates.at(-1).players.find(player => player.id === guestSession.playerId).inputAck;
+  guest.sendInput({ x: 0, y: 1, aim: 0, fire: false, toggle: 0 });
+  await until(() => guestStates.at(-1).players.find(player => player.id === guestSession.playerId).inputAck > lastAck);
+  assert.deepEqual(await guest.action('resume'), { code: hostSession.code, mode: 'versus' });
+
   guest.close();
   guest = null;
   await until(() => hostStates.at(-1).players.find(player => player.id === guestSession.playerId)?.connected === false);

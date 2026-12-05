@@ -114,6 +114,7 @@ function connect(entry) {
   toggle = 0;
   pointer = null;
   resetControls();
+  configureRates();
   if (state) receiveState(state);
 }
 
@@ -427,7 +428,6 @@ async function initialize() {
     fillSelect(weaponField, config.weapons);
     setText($('hero-map-name'), config.map.name);
     drawHero($('hero-canvas'), config.map);
-    configureRates();
     const code = new URLSearchParams(location.search).get('room')?.toUpperCase();
     let saved;
     try { saved = JSON.parse(sessionStorage.getItem('iron-session')); } catch { saved = null; }
