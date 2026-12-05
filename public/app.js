@@ -78,10 +78,13 @@ function lock(operation) {
 }
 
 function inviteUrl(code) {
-  const url = new URL('/', location.origin);
-  if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && config.lanAddresses.length) {
+  const url = new URL(config.publicOrigin ?? location.origin);
+  if (!config.publicOrigin && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && config.lanAddresses.length) {
     url.hostname = config.lanAddresses[0];
   }
+  url.pathname = '/';
+  url.search = '';
+  url.hash = '';
   url.searchParams.set('room', code);
   return url.href;
 }

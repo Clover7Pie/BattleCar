@@ -14,6 +14,19 @@ node server.mjs
 
 部署到網際網路時，用同一個 HTTPS 網址提供網頁、API 和即時串流。反向代理須保留原始 `Host`，並關閉 `/api/events` 的回應緩衝。可用 `HOST`、`PORT` 環境變數設定監聽位址與埠號。房間存在伺服器記憶體中，伺服器重啟後需重新開房。
 
+## 邀請不同網路的玩家
+
+`localhost` 和區域網路 IP 只適用於本機或同一網路。跨網路遊玩時，需先用 HTTPS 反向代理或隧道，將公開網址轉送至本機 `http://localhost:8080`；單純分享區域網路 IP 無法讓網際網路玩家連線。反向代理須保留原始 `Host`，並關閉 `/api/events` 的回應緩衝。
+
+若從公開網址開啟遊戲，邀請連結會沿用該網址。若房主從 `localhost` 開啟遊戲，請在伺服器啟動前設定 `PUBLIC_URL` 為公開網址的來源（僅協定、主機與埠號，不含路徑），邀請連結就會指向公開入口。例如 PowerShell：
+
+```powershell
+$env:PUBLIC_URL = 'https://game.example.com'
+node server.mjs
+```
+
+伺服器與公開入口必須在建立房間及遊玩期間持續運作；`PUBLIC_URL` 不會建立隧道或設定路由器。
+
 ## 操作
 
 | 動作 | 鍵位 |

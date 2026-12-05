@@ -38,14 +38,14 @@ async function invite(t, host, address) {
   return pageAt(t, `${address}/${new URL(link).search}`);
 }
 
-async function fixture(t, change) {
+async function fixture(t, change, serverOptions = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'iron-circuit-content-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const file = join(folder, 'content.json');
   const config = JSON.parse(await readFile(new URL('../data/content.json', import.meta.url), 'utf8'));
   change(config);
   await writeFile(file, JSON.stringify(config));
-  const instance = createGameServer({ contentPath: file });
+  const instance = createGameServer({ contentPath: file, ...serverOptions });
   instance.listen(0, '127.0.0.1');
   await once(instance, 'listening');
   t.after(async () => {
@@ -120,6 +120,20 @@ test('朋友用邀請連結加入同一間對戰房', async t => {
   assert.equal(await guest.evaluate('document.querySelector("#metric-label").textContent'), '剩餘時間');
   await delay(200);
   await capture(guest, 'match');
+});
+
+test('設定公開網址時邀請連結會使用公開網址', async t => {
+  const address = await fixture(t, () => {}, { publicUrl: 'https://battle.example' });
+  const host = await pageAt(t, `${address}/`);
+  await host.click('#hero-versus');
+  await host.wait('#invite-url');
+  const invite = await host.evaluate('document.querySelector("#invite-url").value');
+  assert.match(invite, /^https:\/\/battle\.example\/\?room=[A-Z0-9]{6}$/);
+});
+
+test('公開網址不可包含路徑或使用非 HTTP 協定', () => {
+  assert.throws(() => createGameServer({ publicUrl: 'https://battle.example/game' }), /PUBLIC_URL/);
+  assert.throws(() => createGameServer({ publicUrl: 'ftp://battle.example' }), /PUBLIC_URL/);
 });
 
 test('好友房容納四人並拒絕第五人', async t => {

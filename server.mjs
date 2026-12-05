@@ -34,7 +34,21 @@ async function body(request) {
   }
 }
 
-export function createGameServer({ contentPath = process.env.CONTENT_PATH ?? new URL('./data/content.json', import.meta.url) } = {}) {
+export function createGameServer({
+  contentPath = process.env.CONTENT_PATH ?? new URL('./data/content.json', import.meta.url),
+  publicUrl = process.env.PUBLIC_URL,
+} = {}) {
+  let publicOrigin = null;
+  if (publicUrl) {
+    let url;
+    try { url = new URL(publicUrl); }
+    catch { throw new Error('PUBLIC_URL 必須是公開的 HTTP 或 HTTPS 網址'); }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) {
+      throw new Error('PUBLIC_URL 必須是公開的 HTTP 或 HTTPS 網址，且不可包含路徑、帳密、查詢或片段');
+    }
+    publicOrigin = url.origin;
+  }
   const content = loadContent(contentPath);
   const rooms = createRooms(content);
   const lanAddresses = Object.values(networkInterfaces()).flat().filter(entry => entry.family === 'IPv4' && !entry.internal).map(entry => entry.address);
@@ -56,7 +70,7 @@ export function createGameServer({ contentPath = process.env.CONTENT_PATH ?? new
           bound && typeof bound !== 'string' && ['0.0.0.0', '::'].includes(bound.address);
         return json(response, 200, { vehicles: content.vehicles, weapons: content.weapons,
           map: content.maps.find(map => map.id === content.rules.versus.map),
-          lanAddresses: showLan ? lanAddresses : [] });
+          lanAddresses: showLan ? lanAddresses : [], publicOrigin });
       }
       if (request.method === 'GET' && url.pathname === '/api/events') {
         return rooms.watch(url.searchParams.get('token'), response);
