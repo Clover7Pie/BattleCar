@@ -1,10 +1,24 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { advanceBattle, awardUpgrade, dropPickup, makeBattle, makeEnemies, placePlayer } from './arena.mjs';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOM_COUNT = 80;
 const RESUME_SECONDS = 45;
 const PUBLIC_ROLES = ['versus', 'solo', 'coop'];
+const EMPTY_INPUT = { x: 0, y: 0, aim: 0, fire: false, repair: false, rescue: false };
+
+function randomInt(maximum) {
+  const value = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(value);
+  return Math.floor(value[0] / 0x100000000 * maximum);
+}
+
+function randomId() {
+  return globalThis.crypto.randomUUID();
+}
+
+function makeRoomCode() {
+  return Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+}
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -36,6 +50,8 @@ function snapshot(room, now) {
     car: player.car, pilot: player.pilot, inCar: player.inCar, downed: player.downed, action: player.action,
     score: player.score ?? 0, armor: Math.ceil(player.armor ?? 0), armorMax: player.armorMax ?? 0,
     respawn: Math.max(0, (player.respawnAt ?? 0) - now), shield: player.guardUntil > now,
+    inputAck: player.lastInputSequence ?? 0,
+    upgrades: player.upgrades ?? null,
     picked: Boolean(player.picked),
   }));
   const act = content.acts[room.actIndex];
@@ -45,25 +61,27 @@ function snapshot(room, now) {
       ? act.stages[room.stageIndex].map(id => content.encounters.find(encounter => encounter.id === id)) : [],
     encounter: room.encounter?.name, enemyCount: battle?.enemies.length ?? 0,
   };
-  return {
-    code: room.code, mode: room.mode, phase: room.phase, host: room.host,
+  return structuredClone({
+    code: room.code, mode: room.mode, phase: room.phase, host: room.host, tick: room.tick,
     players, tower, result: room.result, serial: room.serial,
     time: battle?.endsAt ? Math.max(0, battle.endsAt - now) : 0,
     map: battle?.map ?? content.maps.find(map => map.id === content.rules.versus.map),
     enemies: battle?.enemies ?? [], pickups: battle?.pickups ?? [], bullets: battle?.bullets ?? [], events: battle?.events ?? [],
-  };
+  });
 }
 
-export function createRooms(content, clock = () => performance.now() / 1000) {
+export function createRooms(content, clock = () => performance.now() / 1000, options = {}) {
   const rooms = new Map();
   const sessions = new Map();
+  let snapshotInterval = options.snapshotInterval ?? 1 / 25;
 
-  function addPlayer(room) {
-    const token = randomBytes(24).toString('base64url');
+  function addPlayer(room, clientId = randomId()) {
+    const token = randomId();
     let slot = 1;
     while (room.players.some(player => player.slot === slot)) slot++;
-    const player = { id: randomUUID(), token, slot, name: `車手 ${slot}`, vehicle: content.vehicles[0].id,
-      weapon: content.weapons[0].id, connected: false, stream: null, offlineAt: clock(), lastInput: -Infinity, toggleId: 0 };
+    const player = { id: randomId(), clientId, token, slot, name: `車手 ${slot}`, vehicle: content.vehicles[0].id,
+      weapon: content.weapons[0].id, connected: false, listeners: new Set(), offlineAt: clock(),
+      lastInput: -Infinity, lastInputSequence: 0, toggleId: 0 };
     room.players.push(player);
     room.host ??= player.id;
     sessions.set(token, { room, player });
@@ -71,22 +89,40 @@ export function createRooms(content, clock = () => performance.now() / 1000) {
     return { token, code: room.code, mode: room.mode };
   }
 
-  function create(mode) {
+  function create(mode, requestedCode) {
     if (!PUBLIC_ROLES.includes(mode)) throw new GameError('請選擇遊戲模式');
     if (rooms.size >= MAX_ROOM_COUNT) throw new GameError('房間已滿，請稍後再試', 503);
-    let code;
-    do { code = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''); } while (rooms.has(code));
-    const room = { code, mode, content, players: [], host: null, phase: 'lobby', actIndex: 0, stageIndex: 0, serial: 0 };
+    let code = requestedCode;
+    if (code !== undefined && !new RegExp(`^[${ALPHABET}]{6}$`).test(code)) throw new GameError('房間邀請碼格式有誤');
+    if (code && rooms.has(code)) throw new GameError('房間邀請碼已被使用', 409);
+    while (!code || rooms.has(code)) code = makeRoomCode();
+    const room = { code, mode, content, players: [], host: null, phase: 'lobby', actIndex: 0,
+      stageIndex: 0, serial: 0, tick: 0 };
     rooms.set(code, room);
     return addPlayer(room);
   }
 
-  function join(code) {
+  function join(code, clientId = randomId()) {
     const room = rooms.get(String(code).trim().toUpperCase());
     if (!room || room.mode === 'solo') throw new GameError('找不到這個好友房間', 404);
     if (room.phase !== 'lobby') throw new GameError('遊戲已開始，請等房主回到車庫', 409);
     if (room.players.length >= 4) throw new GameError('這個房間已有 4 名車手', 409);
-    return addPlayer(room);
+    if (room.players.some(player => player.clientId === clientId && player.connected)) {
+      throw new GameError('這名玩家已在房間中', 409);
+    }
+    return addPlayer(room, clientId);
+  }
+
+  function resume(code, clientId) {
+    const room = rooms.get(String(code).trim().toUpperCase());
+    const player = room?.players.find(entry => entry.clientId === clientId && !entry.connected);
+    if (!player || clock() - player.offlineAt > RESUME_SECONDS) {
+      throw new GameError('無法恢復房間連線，請重新加入', 409);
+    }
+    sessions.delete(player.token);
+    player.token = randomId();
+    sessions.set(player.token, { room, player });
+    return { token: player.token, code: room.code, mode: room.mode };
   }
 
   function authenticate(token) {
@@ -100,37 +136,40 @@ export function createRooms(content, clock = () => performance.now() / 1000) {
     room.lastBroadcast = now;
     const state = snapshot(room, now);
     for (const player of room.players) {
-      if (!player.stream || player.stream.writableNeedDrain || player.stream.destroyed) continue;
-      player.stream.write(`data: ${JSON.stringify({ ...state, you: privateData(player, now) })}\n\n`);
+      if (!player.connected) continue;
+      const personalState = { ...state, you: privateData(player, now) };
+      for (const listener of player.listeners) listener(personalState);
     }
   }
 
-  function watch(token, response) {
+  function subscribe(token, listener, onClose = () => {}) {
     const { room, player } = authenticate(token);
-    player.stream?.end();
-    player.stream = response;
+    player.listeners.add(listener);
     player.connected = true;
     player.offlineAt = null;
-    response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
-      'X-Accel-Buffering': 'no' });
-    response.write('retry: 1000\n\n');
-    response.on('close', () => {
-      if (player.stream !== response) return;
-      player.stream = null;
+    let subscribed = true;
+    const unsubscribe = () => {
+      if (!subscribed) return;
+      subscribed = false;
+      player.listeners.delete(listener);
+      if (player.listeners.size) return;
       player.connected = false;
       player.offlineAt = clock();
       player.action = null;
+      player.input = EMPTY_INPUT;
+      player.toggle = false;
       player.lastInput = -Infinity;
       if (room.host === player.id) room.host = room.players.find(other => other.connected)?.id ?? player.id;
       broadcast(room);
-    });
+      onClose();
+    };
     broadcast(room);
+    return unsubscribe;
   }
 
   function remove(room, player) {
-    const stream = player.stream;
-    player.stream = null;
-    stream?.end();
+    player.listeners.clear();
+    player.connected = false;
     sessions.delete(player.token);
     room.players = room.players.filter(other => other !== player);
     if (room.host === player.id) room.host = room.players.find(other => other.connected)?.id ?? room.players[0]?.id;
@@ -232,6 +271,8 @@ export function createRooms(content, clock = () => performance.now() / 1000) {
   function input(token, data) {
     const { room, player } = authenticate(token);
     if (room.phase !== 'battle' || !player.connected) return;
+    if (Number.isSafeInteger(data.seq) && data.seq <= player.lastInputSequence) return;
+    if (Number.isSafeInteger(data.seq)) player.lastInputSequence = data.seq;
     player.lastInput = clock();
     player.input = { x: data.x === 1 ? 1 : data.x === -1 ? -1 : 0,
       y: data.y === 1 ? 1 : data.y === -1 ? -1 : 0,
@@ -285,9 +326,11 @@ export function createRooms(content, clock = () => performance.now() / 1000) {
       if (!room.players.length) continue;
       if (!room.players.some(player => player.connected)) continue;
       if (room.phase === 'battle') {
+        const phase = room.phase;
         advanceBattle(room.battle, room.players, content, dt, now);
+        room.tick++;
         resolveBattle(room, now);
-        broadcast(room);
+        if (phase !== room.phase || now - room.lastBroadcast >= snapshotInterval) broadcast(room);
       } else {
         const phase = room.phase;
         if (phase === 'upgrade') completeUpgrade(room);
@@ -296,5 +339,10 @@ export function createRooms(content, clock = () => performance.now() / 1000) {
     }
   }
 
-  return { create, join, watch, action, input, update };
+  function setSnapshotRate(rate) {
+    if (!Number.isFinite(rate) || rate < 10 || rate > 60) throw new RangeError('快照頻率必須介於 10 到 60 Hz');
+    snapshotInterval = 1 / rate;
+  }
+
+  return { create, join, resume, subscribe, action, input, update, setSnapshotRate };
 }

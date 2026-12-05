@@ -2,38 +2,30 @@
 
 使用桌機鍵盤與滑鼠遊玩的繁體中文車輛對戰遊戲，包含 2–4 人好友對戰、單人爬塔與 2–4 人合作爬塔。
 
-## 啟動與邀請好友
+## 本機執行
 
-需要 Node.js 22 以上。遊戲執行時僅使用 Node.js 內建功能。
-
-```powershell
-node server.mjs
-```
-
-在桌機開啟 [http://localhost:8080/](http://localhost:8080/)。建立好友房後，可分享房間的六位邀請碼或邀請連結；朋友開啟同一個遊戲網址後，輸入邀請碼即可加入。使用 `localhost` 開房時，遊戲會在可用的情況下選用主機的區域網路 IPv4 位址。若主機有多個網路介面，可先用好友可連到的位址開啟遊戲，再建立房間。
-
-## 發佈成一般網址，邀請好友加入
-
-房間碼和即時同步需要共用的遊戲後端，所以不能只把網頁檔案放到純靜態網站。不過只需要房主把遊戲部署一次；其他玩家只需開啟公開網址，不必在自己的電腦安裝 Node.js 或啟動伺服器。
-
-專案附有 [Render Blueprint 設定](./render.yaml)。將此 GitHub 儲存庫連到 Render，建立 Blueprint 並套用 `render.yaml`；部署完成後，Render 會提供 `https://<服務名稱>.onrender.com` 網址。玩家都開啟這個相同網址，房主建立房間後分享六位邀請碼，其他玩家在首頁輸入即可加入。請部署為 Node Web Service，而非 Static Site。
-
-房間資料目前存在單一服務的記憶體中，因此設定為一個服務實例；服務重啟或休眠後，房間會消失，需重新開房。Render 免費服務閒置 15 分鐘可能休眠，首次喚醒約需一分鐘。若要長時間穩定遊玩，需選擇不會休眠的常駐服務方案。
-
-自行部署到其他平台時，需用同一個 HTTPS 網址提供網頁、API 和即時串流。反向代理須保留原始 `Host`，並關閉 `/api/events` 的回應緩衝。可用 `HOST`、`PORT` 環境變數設定監聽位址與埠號。
-
-## 本機隧道（選用）
-
-若不部署到雲端，也可用 HTTPS 反向代理或隧道，把公開網址轉送至本機 `http://localhost:8080`。`localhost` 和區域網路 IP 無法直接讓不同網路的玩家連線。
-
-若從公開網址開啟遊戲，邀請連結會沿用該網址。若房主從 `localhost` 開啟遊戲，請在伺服器啟動前設定 `PUBLIC_URL` 為公開網址的來源（僅協定、主機與埠號，不含路徑），邀請連結就會指向公開入口。例如 PowerShell：
+需要 Node.js 22 以上。安裝依賴並啟動開發頁面：
 
 ```powershell
-$env:PUBLIC_URL = 'https://game.example.com'
-node server.mjs
+npm ci
+npm run dev
 ```
 
-伺服器與公開入口必須在建立房間及遊玩期間持續運作；`PUBLIC_URL` 不會建立隧道或設定路由器。
+使用桌機瀏覽器開啟 Vite 顯示的本機網址。房主建立好友房或合作房後分享六位邀請碼／邀請連結；其他玩家開啟同一個靜態頁面並輸入邀請碼即可加入。單人模式完全在本機瀏覽器執行。
+
+## 多人連線架構
+
+多人即時狀態由房主瀏覽器權威模擬，使用 WebRTC DataChannel 點對點同步。PeerJS Cloud 僅負責連線信令，預設使用 Google STUN 協助穿越 NAT；不使用雲端資料庫或中央遊戲伺服器傳送戰鬥狀態。房主必須在整場遊戲期間保持頁面開啟，房主關閉或重新載入頁面時，房間即結束。
+
+若玩家的網路無法透過 STUN 建立直連，可設定自有 TURN 服務。TURN 憑證不可寫入或提交至靜態網站；可設定 `VITE_TURN_CREDENTIALS_URL` 指向支援 CORS 的短效憑證服務，回應格式為 `{ "iceServers": [{ "urls": "...", "username": "...", "credential": "..." }] }`。也可用 `VITE_ICE_SERVERS` 設定公開的 ICE server JSON 陣列，但不可放入長效密鑰。
+
+## 部署至 GitHub Pages
+
+儲存庫已附 GitHub Actions 工作流程。將變更推送至 `main` 後，工作流程會建置靜態檔案並部署到 Pages。首次部署前，前往 GitHub 儲存庫 **Settings → Pages**，將 **Build and deployment → Source** 設為 **GitHub Actions**。部署完成後，標準專案網址為 `https://<GitHub 帳號>.github.io/BattleCar/`；邀請連結會保留 `/BattleCar/` 子路徑。
+
+TURN 設定可在儲存庫 **Settings → Secrets and variables → Actions → Variables** 建立 `ICE_SERVERS_JSON` 或 `TURN_CREDENTIALS_URL`。這些值會被編入公開網頁；只設定公開 ICE 資料或憑證服務網址，絕不可設定 TURN 長效密碼。
+
+也可使用 [Render Static Site Blueprint](./render.yaml) 或其他靜態網站代管服務；建置命令為 `npm ci && npm run build`，輸出目錄為 `dist`。自訂部署路徑時，建置前將 `VITE_BASE_PATH` 設為包含前後斜線的基底路徑。
 
 ## 操作
 
@@ -49,7 +41,7 @@ node server.mjs
 
 ## 修改內容
 
-修改 `data/content.json` 後重啟伺服器。也可用 `CONTENT_PATH` 環境變數指定另一份 JSON。
+修改 `data/content.json` 後重新建置或重啟開發頁面；瀏覽器啟動時會驗證資料結構與數值範圍。
 
 | 欄位 | 用途 |
 | --- | --- |
@@ -67,7 +59,8 @@ node server.mjs
 ```powershell
 npm.cmd ci
 npm.cmd run check
+npm.cmd run build
 npm.cmd test
 ```
 
-測試會用已安裝的 Chrome、Chromium 或 Edge 開啟隔離的瀏覽器工作階段。如果執行檔位於自訂位置，請用 `BROWSER_PATH` 指定。測試的快節奏資料只用在測試伺服器，不會改動正常出場數值。
+測試會使用假的 PeerJS 傳輸驗證房間建立、權威狀態、固定 Tick、輸入確認與斷線恢復，並以已安裝的 Chrome、Chromium 或 Edge 驗證建置後的靜態頁面。若瀏覽器執行檔位於自訂位置，請用 `BROWSER_PATH` 指定。

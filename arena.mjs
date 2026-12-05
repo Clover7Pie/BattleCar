@@ -224,6 +224,25 @@ function movePlayer(player, players, battle, content, dt, now) {
   player.cooldown = Math.max(0.055, weapon.interval * (1 - player.upgrades.fireRate));
 }
 
+export function predictPlayerMovement(source, input, content, map, dt) {
+  const player = {
+    ...source,
+    car: source.car ? { ...source.car } : null,
+    pilot: source.pilot ? { ...source.pilot } : null,
+    upgrades: source.upgrades ?? { speed: 0 },
+  };
+  if (!player.car || !player.pilot || player.downed || player.respawn > 0) return player;
+  if (input.toggle) toggleVehicle(player, map);
+  if (!player.inCar) {
+    drive(player.pilot, input.x, input.y, content.rules.tower.pilotSpeed, FOOT_RADIUS, map, dt);
+  } else if (player.armor > 0) {
+    const speed = content.vehicles.find(vehicle => vehicle.id === player.vehicle).speed * (1 + player.upgrades.speed);
+    player.car.aim = input.aim;
+    drive(player.car, input.x, input.y, speed, player.car.radius, map, dt);
+  }
+  return player;
+}
+
 function driveEnemies(battle, players, dt) {
   const targets = players.filter(player => player.connected && !player.downed).map(player => player.inCar ? player.car : player.pilot);
   for (const enemy of battle.enemies) {

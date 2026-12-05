@@ -242,8 +242,8 @@ function effect(ctx, event, time) {
 export function createRenderer(canvas, onEffect) {
   const ctx = canvas.getContext('2d');
   let state;
-  let previous;
-  let arrived = 0;
+  let snapshots = [];
+  let predictedPlayer;
   let layer;
   let mapId;
   let serial;
@@ -251,35 +251,68 @@ export function createRenderer(canvas, onEffect) {
   let effects = [];
   let aim;
 
-  function mix(body, old, blend) {
-    if (!old || Math.hypot(body.x - old.x, body.y - old.y) > 65) return { ...body };
-    return { ...body, x: old.x + (body.x - old.x) * blend, y: old.y + (body.y - old.y) * blend };
+  function interpolateBody(current, old, blend) {
+    if (!old || Math.hypot(current.x - old.x, current.y - old.y) > 65) return { ...current };
+    return { ...current, x: old.x + (current.x - old.x) * blend, y: old.y + (current.y - old.y) * blend };
+  }
+
+  function interpolatedState(time) {
+    const newest = snapshots.at(-1)?.state ?? state;
+    if (snapshots.length < 2) return newest;
+    const target = time - 100;
+    let older = snapshots[0];
+    let newer = snapshots.at(-1);
+    for (let index = 1; index < snapshots.length; index++) {
+      if (snapshots[index].time >= target) {
+        older = snapshots[index - 1];
+        newer = snapshots[index];
+        break;
+      }
+    }
+    if (older.state.phase !== newer.state.phase || older.state.serial !== newer.state.serial) return newest;
+    const blend = Math.max(0, Math.min(1, (target - older.time) / Math.max(1, newer.time - older.time)));
+    const players = newer.state.players.map(player => {
+      const old = older.state.players.find(entry => entry.id === player.id);
+      if (!old) return player;
+      return {
+        ...player,
+        car: player.car && old.car ? interpolateBody(player.car, old.car, blend) : player.car,
+        pilot: player.pilot && old.pilot ? interpolateBody(player.pilot, old.pilot, blend) : player.pilot,
+      };
+    });
+    const enemies = newer.state.enemies.map(enemy => {
+      const old = older.state.enemies.find(entry => entry.id === enemy.id);
+      return old ? interpolateBody(enemy, old, blend) : enemy;
+    });
+    return { ...newer.state, players, enemies };
   }
 
   function paint(time) {
     requestAnimationFrame(paint);
     if (!state || canvas.hidden || !layer) return;
-    const blend = Math.min(1, (time - arrived) / 50);
+    const visual = interpolatedState(time);
+    const players = visual.players.map(player => player.id === visual.you.id && predictedPlayer
+      ? { ...player, car: predictedPlayer.car, pilot: predictedPlayer.pilot, inCar: predictedPlayer.inCar }
+      : player);
     ctx.drawImage(layer, 0, 0);
-    for (const item of state.pickups) pickup(ctx, item, time);
-    for (const bullet of state.bullets) shot(ctx, bullet);
-    for (const unit of state.enemies) {
-      const body = mix(unit, previous?.enemies.find(enemy => enemy.id === unit.id), blend);
+    for (const item of visual.pickups) pickup(ctx, item, time);
+    for (const bullet of visual.bullets) shot(ctx, bullet);
+    for (const unit of visual.enemies) {
+      const body = unit;
       vehicle(ctx, body, unit.health, false, false, time);
       label(ctx, body, unit.name, unit.health / unit.healthMax, '#de816c');
     }
-    for (const player of state.phase === 'route' ? [] : state.players) {
+    for (const player of visual.phase === 'route' ? [] : players) {
       if (!player.car || player.respawn > 0 || !player.connected) continue;
-      const old = previous?.players.find(entry => entry.id === player.id);
-      const isYou = player.id === state.you.id;
-      const car = mix(player.car, old?.car, blend);
-      if (isYou && aim && player.inCar && state.phase === 'battle') car.aim = Math.atan2(aim.y * state.map.height - car.y, aim.x * state.map.width - car.x);
+      const isYou = player.id === visual.you.id;
+      const car = { ...player.car };
+      if (isYou && aim && player.inCar && visual.phase === 'battle') car.aim = Math.atan2(aim.y * visual.map.height - car.y, aim.x * visual.map.width - car.x);
       vehicle(ctx, car, player.armor, isYou && player.inCar, player.shield, time);
       if (player.inCar) label(ctx, car, isYou ? `${player.name}（你）` : player.name, player.armor / player.armorMax, car.color);
       else {
-        const pilotBody = mix(player.pilot, old?.pilot, blend);
+        const pilotBody = { ...player.pilot };
         if (player.action?.type === 'rescue') {
-          const target = state.players.find(entry => entry.id === player.action.target);
+          const target = players.find(entry => entry.id === player.action.target);
           if (target?.pilot) {
             pilotBody.heading = Math.atan2(target.pilot.y - pilotBody.y, target.pilot.x - pilotBody.x);
             const x = (pilotBody.x + target.pilot.x) / 2;
@@ -290,18 +323,18 @@ export function createRenderer(canvas, onEffect) {
           }
         }
         if (player.action?.type === 'repair') {
-          const target = state.players.find(entry => entry.id === player.action.target);
+          const target = players.find(entry => entry.id === player.action.target);
           if (target?.car) light(ctx, target.car.x, target.car.y, 26 + Math.sin(time / 70) * 5, '#f1ca6a63');
         }
         pilot(ctx, { ...player, pilot: pilotBody }, car.color, time);
-        label(ctx, pilotBody, player.downed ? `${player.name} · 倒地` : player.name, player.downed ? 0 : isYou ? state.you.health / state.you.healthMax : 1, '#97d5b9');
+        label(ctx, pilotBody, player.downed ? `${player.name} · 倒地` : player.name, player.downed ? 0 : isYou ? visual.you.health / visual.you.healthMax : 1, '#97d5b9');
       }
     }
     for (const entry of effects) effect(ctx, entry, time);
     effects = effects.filter(entry => time - entry.time < 480);
-    if (aim && state.phase === 'battle') {
-      const x = aim.x * state.map.width;
-      const y = aim.y * state.map.height;
+    if (aim && visual.phase === 'battle') {
+      const x = aim.x * visual.map.width;
+      const y = aim.y * visual.map.height;
       ctx.strokeStyle = '#f1d19bc7'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
       circle(ctx, x, y, 5, null, '#f1d19bc7');
@@ -323,11 +356,14 @@ export function createRenderer(canvas, onEffect) {
         lastEffect = 0;
         effects = [];
         aim = null;
+        snapshots = [];
+        predictedPlayer = null;
         state = null;
       }
-      previous = state;
       state = next;
-      arrived = performance.now();
+      const arrived = performance.now();
+      snapshots.push({ state: next, time: arrived });
+      while (snapshots.length > 12 || snapshots.length > 2 && snapshots[0].time < arrived - 300) snapshots.shift();
       for (const entry of next.events) {
         if (entry.id <= lastEffect) continue;
         lastEffect = entry.id;
@@ -335,8 +371,9 @@ export function createRenderer(canvas, onEffect) {
         if (next.phase === 'battle') onEffect(entry.kind);
       }
     },
+    predict(player) { predictedPlayer = player; },
     aim(point) { aim = point; },
-    clear() { state = previous = aim = null; effects = []; serial = null; lastEffect = 0; },
+    clear() { state = aim = predictedPlayer = null; snapshots = []; effects = []; serial = null; lastEffect = 0; },
   };
 }
 

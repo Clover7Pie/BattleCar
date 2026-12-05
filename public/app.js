@@ -1,8 +1,12 @@
 import { createRenderer, drawHero } from './render.js';
 import { createSound } from './sound.js';
+import contentData from '../data/content.json' with { type: 'json' };
+import { createNetwork } from './network.js';
+import { validateContent } from '../content-validation.mjs';
 
 const $ = id => document.getElementById(id);
 const modes = { versus: '好友對戰', solo: '單人爬塔', coop: '合作爬塔' };
+const baseUrl = import.meta.env.BASE_URL;
 const screen = { home: $('home'), lobby: $('lobby'), play: $('play') };
 const canvas = /** @type {HTMLCanvasElement} */ ($('game-canvas'));
 const nameField = /** @type {HTMLInputElement} */ ($('player-name'));
@@ -21,18 +25,31 @@ const keyBindings = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLe
 
 let config;
 let session;
-let stream;
 let state;
+let inputTimer;
 let pointer;
 let fire = false;
 let toggle = 0;
-let sending = false;
 let working = false;
 let noticeTimeout;
 let stageKey = '';
 let lobbyKey = '';
 let rosterKey = '';
 let pendingLoadout = false;
+let fpsFrames = 0;
+let fpsStarted = performance.now();
+
+const network = createNetwork({
+  content: contentData,
+  onState: receiveState,
+  onStatus: /** @param {{text:string, online:boolean}} status */ ({ text, online }) => connectionLabel(text, online),
+  onStats: /** @param {{pingMs:string, tickRate:string, packetLoss:string, throughput:string}} stats */ stats => {
+    setText($('diag-ping'), stats.pingMs);
+    setText($('diag-tick'), stats.tickRate);
+    setText($('diag-loss'), stats.packetLoss);
+    setText($('diag-throughput'), stats.throughput);
+  },
+});
 
 function show(name) {
   for (const [key, node] of Object.entries(screen)) node.hidden = name !== key;
@@ -57,16 +74,8 @@ function notify(message) {
   if (message) noticeTimeout = setTimeout(() => { node.hidden = true; }, 5500);
 }
 
-async function request(path, data) {
-  const options = data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {};
-  const response = await fetch(path, options);
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error ?? '無法連線，請重試'), { status: response.status });
-  return result;
-}
-
 function action(type, extra = {}) {
-  return request('/api/action', { token: session.token, type, ...extra });
+  return network.action(type, extra);
 }
 
 function lock(operation) {
@@ -80,11 +89,7 @@ function lock(operation) {
 }
 
 function inviteUrl(code) {
-  const url = new URL(config.publicOrigin ?? location.origin);
-  if (!config.publicOrigin && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && config.lanAddresses.length) {
-    url.hostname = config.lanAddresses[0];
-  }
-  url.pathname = '/';
+  const url = new URL(baseUrl, location.origin);
   url.search = '';
   url.hash = '';
   url.searchParams.set('room', code);
@@ -103,58 +108,24 @@ function resetControls() {
 }
 
 function connect(entry) {
-  stream?.close();
   session = entry;
   sessionStorage.setItem('iron-session', JSON.stringify(entry));
   stageKey = lobbyKey = rosterKey = '';
   toggle = 0;
   pointer = null;
   resetControls();
-  const source = new EventSource(`/api/events?token=${encodeURIComponent(entry.token)}`);
-  stream = source;
-  connectionLabel('連線中', false);
-  source.onmessage = ({ data }) => {
-    if (source !== stream) return;
-    const next = JSON.parse(data);
-    const previousPhase = state?.phase;
-    const previousSerial = state?.serial;
-    toggle = Math.max(toggle, next.you.toggle ?? 0);
-    state = next;
-    connectionLabel('已連線', true);
-    if (next.phase === 'lobby') {
-      show('lobby');
-      renderLobby(next);
-      render.clear();
-    } else {
-      show('play');
-      renderPlay(next);
-      render.push(next);
-      if (next.phase === 'battle' && (previousPhase !== 'battle' || next.serial !== previousSerial)) {
-        pointer = null;
-        resetControls();
-        canvas.focus({ preventScroll: true });
-      }
-    }
-  };
-  source.onerror = async () => {
-    if (source !== stream) return;
-    resetControls();
-    connectionLabel('重新連線中', false);
-    try { await action('resume'); }
-    catch (error) {
-      if (source === stream && error.status === 401) home(error.message);
-    }
-  };
+  if (state) receiveState(state);
 }
 
 function home(message) {
-  stream?.close();
-  stream = session = state = null;
+  network.close();
+  clearInterval(inputTimer);
+  session = state = null;
   pendingLoadout = false;
   render.clear();
   resetControls();
   sessionStorage.removeItem('iron-session');
-  if (location.search) history.replaceState(null, '', '/');
+  if (location.search) history.replaceState(null, '', baseUrl);
   connectionLabel('桌機版', true);
   show('home');
   notify(message);
@@ -166,14 +137,37 @@ const leave = lock(async () => {
 });
 
 function makeMode(mode) {
-  return lock(async () => connect(await request('/api/room', { mode })));
+  return lock(async () => connect(await network.createRoom(mode)));
 }
 
 const joinRoom = lock(async () => {
   const code = roomCodeField.value.trim().toUpperCase();
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) throw new Error('請輸入 6 位有效房間邀請碼');
-  connect(await request('/api/join', { code }));
+  connect(await network.joinRoom(code));
 });
+
+function receiveState(next) {
+  const previousPhase = state?.phase;
+  const previousSerial = state?.serial;
+  toggle = Math.max(toggle, next.you.toggle ?? 0);
+  (/** @type {HTMLSelectElement} */ ($('snapshot-rate'))).disabled = next.host !== next.you.id;
+  state = next;
+  if (!session) return;
+  if (next.phase === 'lobby') {
+    show('lobby');
+    renderLobby(next);
+    render.clear();
+  } else {
+    show('play');
+    renderPlay(next);
+    render.push(next);
+    if (next.phase === 'battle' && (previousPhase !== 'battle' || next.serial !== previousSerial)) {
+      pointer = null;
+      resetControls();
+      canvas.focus({ preventScroll: true });
+    }
+  }
+}
 
 function loadout() {
   return {
@@ -377,6 +371,30 @@ $('sound-toggle').onclick = async () => {
 };
 
 function inBattle() { return state?.phase === 'battle'; }
+function sendCurrentInput() {
+  if (!session || !inBattle()) return;
+  const mine = state.players.find(player => player.id === state.you.id);
+  if (!mine?.car) return;
+  const { map } = state;
+  const from = mine.inCar ? mine.car : mine.pilot;
+  const aim = pointer ? Math.atan2(pointer.y * map.height - from.y, pointer.x * map.width - from.x) : mine.car.aim;
+  const positiveX = keys.has('KeyD') || keys.has('ArrowRight');
+  const negativeX = keys.has('KeyA') || keys.has('ArrowLeft');
+  const positiveY = keys.has('KeyS') || keys.has('ArrowDown');
+  const negativeY = keys.has('KeyW') || keys.has('ArrowUp');
+  network.sendInput({ x: Number(positiveX) - Number(negativeX), y: Number(positiveY) - Number(negativeY),
+    aim, fire, toggle, repair: keys.has('KeyR'), rescue: keys.has('KeyF') });
+  render.predict(network.getPredictedPlayer());
+}
+
+function configureRates() {
+  const inputHz = Number(/** @type {HTMLSelectElement} */ ($('input-rate')).value);
+  const snapshotHz = Number(/** @type {HTMLSelectElement} */ ($('snapshot-rate')).value);
+  network.setRates({ inputHz, snapshotHz });
+  clearInterval(inputTimer);
+  inputTimer = setInterval(sendCurrentInput, 1000 / inputHz);
+}
+
 window.addEventListener('keydown', event => {
   if (!inBattle() || !keyBindings.has(event.code)) return;
   event.preventDefault();
@@ -398,50 +416,44 @@ canvas.addEventListener('pointerdown', event => {
 });
 window.addEventListener('pointerup', () => { fire = false; });
 
-setInterval(async () => {
-  if (!session || !inBattle() || sending || stream?.readyState !== EventSource.OPEN) return;
-  const mine = state.players.find(player => player.id === state.you.id);
-  if (!mine?.car) return;
-  const { map } = state;
-  const from = mine.inCar ? mine.car : mine.pilot;
-  const aim = pointer ? Math.atan2(pointer.y * map.height - from.y, pointer.x * map.width - from.x) : mine.car.aim;
-  const positiveX = keys.has('KeyD') || keys.has('ArrowRight');
-  const negativeX = keys.has('KeyA') || keys.has('ArrowLeft');
-  const positiveY = keys.has('KeyS') || keys.has('ArrowDown');
-  const negativeY = keys.has('KeyW') || keys.has('ArrowUp');
-  sending = true;
-  try {
-    await request('/api/input', { token: session.token, x: Number(positiveX) - Number(negativeX), y: Number(positiveY) - Number(negativeY),
-      aim, fire, toggle, repair: keys.has('KeyR'), rescue: keys.has('KeyF') });
-  } catch { /* EventSource supplies the connection state and restores the session. */ }
-  finally { sending = false; }
-}, 45);
+[$('input-rate'), $('snapshot-rate')].forEach(select => { select.onchange = configureRates; });
 
 async function initialize() {
   const actions = /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll('#home button')]);
   actions.forEach(button => { button.disabled = true; });
   try {
-    config = await request('/api/config');
+    config = validateContent({ ...contentData, map: contentData.maps.find(map => map.id === contentData.rules.versus.map) });
     fillSelect(vehicleField, config.vehicles);
     fillSelect(weaponField, config.weapons);
     setText($('hero-map-name'), config.map.name);
     drawHero($('hero-canvas'), config.map);
+    configureRates();
     const code = new URLSearchParams(location.search).get('room')?.toUpperCase();
     let saved;
     try { saved = JSON.parse(sessionStorage.getItem('iron-session')); } catch { saved = null; }
-    if (saved?.token && (!code || code === saved.code)) {
-      try {
-        await request('/api/action', { token: saved.token, type: 'resume' });
-        connect(saved);
-        return;
-      } catch (error) {
-        sessionStorage.removeItem('iron-session');
-        if (error.status !== 401) throw error;
-      }
+    if (saved?.isHost) {
+      home('房主頁面已重新載入，原房間已結束，請重新建立房間。');
+      return;
     }
-    if (code) connect(await request('/api/join', { code }));
-  } catch (error) { home(error.message || '無法連上遊戲伺服器'); }
+    if (saved?.clientId && !saved.isHost && (!code || code === saved.code)) {
+      connect(await network.joinRoom(saved.code, saved));
+      return;
+    }
+    if (saved) sessionStorage.removeItem('iron-session');
+    if (code) connect(await network.joinRoom(code));
+  } catch (error) { home(error.message || '無法建立 P2P 連線'); }
   finally { actions.forEach(button => { button.disabled = false; }); }
 }
 
+function measureFps(now) {
+  fpsFrames++;
+  if (now - fpsStarted >= 1000) {
+    setText($('diag-fps'), `${Math.round(fpsFrames * 1000 / (now - fpsStarted))} FPS`);
+    fpsFrames = 0;
+    fpsStarted = now;
+  }
+  requestAnimationFrame(measureFps);
+}
+
+requestAnimationFrame(measureFps);
 initialize();

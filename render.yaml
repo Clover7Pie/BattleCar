@@ -1,9 +1,6 @@
 services:
   - type: web
     name: iron-circuit
-    runtime: node
-    plan: free
-    buildCommand: npm ci
-    startCommand: npm start
-    healthCheckPath: /api/config
-    numInstances: 1
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist

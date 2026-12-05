@@ -7,12 +7,19 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "node server.mjs",
+    "dev": "vite --host 0.0.0.0",
+    "start": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
     "check": "tsc --noEmit",
-    "test": "node --test tests/game.test.mjs"
+    "test": "npm run build -- --base=/BattleCar/ && node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5"
   }
 }

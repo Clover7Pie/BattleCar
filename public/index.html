@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111412">
   <title>鐵律競場｜IRON CIRCUIT</title>
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
-      <a class="brand" href="/" aria-label="鐵律競場首頁">
+      <a class="brand" href="./" aria-label="鐵律競場首頁">
         <span class="emblem" aria-hidden="true"></span>
         <span>鐵律競場 <small>IRON CIRCUIT</small></span>
       </a>
@@ -129,6 +129,28 @@
             <div class="tower-control"><kbd>E</kbd><span>上下車</span></div>
             <div class="tower-control"><kbd>R</kbd><span>按住修理</span></div>
             <div class="tower-control"><kbd>F</kbd><span>按住救援</span></div>
+          </section>
+          <section class="panel match-panel diagnostics">
+            <div class="panel-heading"><h2>網路診斷</h2><span class="small-text" id="diag-fps">— FPS</span></div>
+            <div class="diagnostic-grid">
+              <div><small>Ping</small><strong id="diag-ping">—</strong></div>
+              <div><small>Tick Rate</small><strong id="diag-tick">—</strong></div>
+              <div><small>封包遺失</small><strong id="diag-loss">—</strong></div>
+              <div><small>傳輸量</small><strong id="diag-throughput">—</strong></div>
+            </div>
+            <label>輸入同步
+              <select id="input-rate">
+                <option value="20">20 Hz</option><option value="30" selected>30 Hz</option>
+                <option value="40">40 Hz</option><option value="60">60 Hz</option>
+              </select>
+            </label>
+            <label>狀態同步
+              <select id="snapshot-rate">
+                <option value="10">10 Hz</option><option value="20">20 Hz</option>
+                <option value="25" selected>25 Hz</option><option value="30">30 Hz</option>
+                <option value="40">40 Hz</option>
+              </select>
+            </label>
           </section>
         </aside>
       </div>
