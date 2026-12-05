@@ -79,6 +79,9 @@ h1, h2, h3, p { margin: 0; }
 .mode-link, .text-button { border: 0; background: transparent; padding: 0; color: var(--accent, var(--gold)); font-weight: 750; font-size: 13px; }
 .mode-link { margin-top: 16px; display: inline-flex; gap: 8px; align-items: center; }
 .mode-link:hover, .text-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.join-room { max-width: 480px; margin-top: 16px; }
+.join-room > label { display: block; color: var(--ink); font-size: 13px; font-weight: 670; }
+.join-room .small-text { margin-top: 7px; }
 .footer { margin-top: 30px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; padding: 15px 0 25px; color: #a0aa9c; font-size: 11px; letter-spacing: .06em; }
 
 .session { padding-top: 27px; min-height: 600px; }

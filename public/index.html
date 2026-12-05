@@ -55,6 +55,15 @@
           <button class="mode-link" type="button" data-mode="coop">建立合作房 <span aria-hidden="true">↗</span></button>
         </article>
       </div>
+
+      <form class="panel join-room" id="join-room-form">
+        <label for="room-code">已有房間邀請碼？輸入後加入</label>
+        <div class="invite-row">
+          <input id="room-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="6 位房間碼">
+          <button class="button secondary" type="submit">加入房間</button>
+        </div>
+        <p class="small-text">也可以直接開啟房主分享的邀請連結。</p>
+      </form>
     </section>
 
     <section id="lobby" class="session" hidden aria-labelledby="lobby-title">

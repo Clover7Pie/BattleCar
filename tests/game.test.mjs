@@ -122,6 +122,25 @@ test('朋友用邀請連結加入同一間對戰房', async t => {
   await capture(guest, 'match');
 });
 
+test('玩家可輸入房間邀請碼加入好友房', async t => {
+  const host = await pageAt(t, `${origin}/`);
+  await host.click('#hero-versus');
+  await host.wait('#invite-url');
+  const code = await host.evaluate('document.querySelector("#room-label").textContent.match(/[A-Z0-9]{6}/)[0]');
+
+  const guest = await pageAt(t, `${origin}/`);
+  await guest.evaluate(roomCode => {
+    const input = document.querySelector('#room-code');
+    input.value = roomCode.toLowerCase();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#join-room-form').requestSubmit();
+  }, code);
+
+  await guest.wait('#member-list');
+  assert.equal(await guest.evaluate('document.querySelector("#room-count").textContent'), '2 / 4');
+  assert.equal(await guest.evaluate('document.querySelector("#room-label").textContent'), `房間 ${code}`);
+});
+
 test('設定公開網址時邀請連結會使用公開網址', async t => {
   const address = await fixture(t, () => {}, { publicUrl: 'https://battle.example' });
   const host = await pageAt(t, `${address}/`);

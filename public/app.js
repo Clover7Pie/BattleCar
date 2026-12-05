@@ -7,6 +7,8 @@ const screen = { home: $('home'), lobby: $('lobby'), play: $('play') };
 const canvas = /** @type {HTMLCanvasElement} */ ($('game-canvas'));
 const nameField = /** @type {HTMLInputElement} */ ($('player-name'));
 const inviteField = /** @type {HTMLInputElement} */ ($('invite-url'));
+const roomCodeField = /** @type {HTMLInputElement} */ ($('room-code'));
+const joinRoomForm = /** @type {HTMLFormElement} */ ($('join-room-form'));
 const vehicleField = /** @type {HTMLSelectElement} */ ($('vehicle-select'));
 const weaponField = /** @type {HTMLSelectElement} */ ($('weapon-select'));
 const startButton = /** @type {HTMLButtonElement} */ ($('start-room'));
@@ -166,6 +168,12 @@ const leave = lock(async () => {
 function makeMode(mode) {
   return lock(async () => connect(await request('/api/room', { mode })));
 }
+
+const joinRoom = lock(async () => {
+  const code = roomCodeField.value.trim().toUpperCase();
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) throw new Error('請輸入 6 位有效房間邀請碼');
+  connect(await request('/api/join', { code }));
+});
 
 function loadout() {
   return {
@@ -335,6 +343,8 @@ function renderStage(next) {
 $('hero-versus').onclick = makeMode('versus');
 $('hero-solo').onclick = makeMode('solo');
 modeButtons.forEach(button => { button.onclick = makeMode(button.dataset.mode); });
+roomCodeField.oninput = () => { roomCodeField.value = roomCodeField.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); };
+joinRoomForm.onsubmit = event => { event.preventDefault(); joinRoom(); };
 $('lobby-back').onclick = $('play-back').onclick = leave;
 $('return-lobby').onclick = lock(() => action('garage'));
 startButton.onclick = lock(async () => { await action('loadout', loadout()); await action('start'); });
